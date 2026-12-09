@@ -1,0 +1,3 @@
+Déposez ici des exports Markdown à indexer en plus du portfolio
+(ex. les documents de règles exportés depuis Claude ou Notion).
+Aucune donnée client : uniquement des textes sans nom ni identifiant.
