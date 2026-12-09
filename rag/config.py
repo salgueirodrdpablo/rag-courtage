@@ -10,8 +10,20 @@ RACINE = Path(__file__).resolve().parent.parent
 #     courtage-qualite-donnees/   ← git clone du portfolio
 #     rag-courtage/               ← ce dépôt
 # Ajoutez d'autres dossiers ici (ex. RACINE / "sources" pour des exports Markdown).
+def _trouver_portfolio() -> Path:
+    """Premier emplacement plausible du portfolio (un clone imbriqué
+    courtage-qualite-donnees/courtage-qualite-donnees est aussi accepté)."""
+    candidats = [RACINE.parent / "courtage-qualite-donnees",
+                 RACINE.parent / "stage_data_portfolio" / "courtage-qualite-donnees"]
+    for c in candidats:
+        for d in (c / c.name, c):
+            if (d / "README.md").exists():
+                return d
+    return candidats[0]
+
+
 SOURCES = [
-    RACINE.parent / "stage_data_portfolio" / "courtage-qualite-donnees",
+    _trouver_portfolio(),       # ou un chemin fixe : Path(r"C:\...\courtage-qualite-donnees")
     RACINE / "sources",
 ]
 EXTENSIONS = {".md", ".py", ".sql"}
@@ -30,6 +42,11 @@ MODELE_EMBEDDING = "bge-m3"
 MODELE_GENERATION = "qwen2.5:7b"     # moins de 16 Go de RAM : "qwen2.5:3b"
 MODELES_A_COMPARER = ["qwen2.5:7b", "mistral:7b", "llama3.2:3b"]
 
+# ── Recherche et génération ──────────────────────────────────────────────
+TOP_K = 5                # extraits envoyés au modèle
+NUM_CTX = 8192           # fenêtre de contexte demandée à Ollama (défaut trop court : 2048)
+
 # ── Fichiers produits ────────────────────────────────────────────────────
 DOSSIER_DATA = RACINE / "data"
 FICHIER_MORCEAUX = DOSSIER_DATA / "morceaux.jsonl"
+DOSSIER_CHROMA = DOSSIER_DATA / "chroma"

@@ -67,26 +67,38 @@ def recouper(texte: str, taille: int | None = None, chevauchement: int | None = 
     if len(texte) <= taille:
         return [texte] if texte else []
 
-    unites = []
+    # Unités = (texte, séparateur qui la précède). Un paragraphe trop long
+    # est coupé en LIGNES (séparateur \n, la mise en page est gardée :
+    # tableaux alignés, listes), puis une ligne trop longue en phrases.
+    unites: list[tuple[str, str]] = []
     for para in re.split(r"\n\s*\n", texte):
         if len(para) <= taille:
-            unites.append(para)
-        else:
-            unites.extend(re.split(r"(?<=[.!?;])\s+|\n", para))
+            unites.append((para, "\n\n"))
+            continue
+        for i, ligne in enumerate(para.splitlines()):
+            sep = "\n\n" if i == 0 else "\n"
+            if len(ligne) <= taille:
+                unites.append((ligne, sep))
+            else:
+                for j, phrase in enumerate(re.split(r"(?<=[.!?;])\s+", ligne)):
+                    unites.append((phrase, sep if j == 0 else " "))
 
     morceaux, courant = [], ""
-    for u in unites:
-        u = u.strip()
-        if not u:
+    for u, sep in unites:
+        u = u.rstrip()
+        if not u.strip():
             continue
-        if courant and len(courant) + len(u) + 2 > taille:
+        if courant and len(courant) + len(u) + len(sep) > taille:
             morceaux.append(courant)
             reprise = courant[-chevauchement:] if chevauchement else ""
-            # reprendre à un début de mot
-            reprise = reprise[reprise.find(" ") + 1:] if " " in reprise else reprise
-            courant = (reprise + "\n\n" + u) if reprise else u
+            # reprendre à un début de ligne si possible, sinon de mot
+            if "\n" in reprise:
+                reprise = reprise[reprise.find("\n") + 1:]
+            elif " " in reprise:
+                reprise = reprise[reprise.find(" ") + 1:]
+            courant = (reprise + sep + u) if reprise else u
         else:
-            courant = (courant + "\n\n" + u) if courant else u
+            courant = (courant + sep + u) if courant else u
         while len(courant) > taille:           # unité géante sans ponctuation
             morceaux.append(courant[:taille])
             courant = courant[taille - chevauchement:]

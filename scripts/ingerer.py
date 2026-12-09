@@ -34,6 +34,8 @@ def main():
     fichiers = ingestion.lister_fichiers()
     morceaux = ingestion.ingerer()
     chemin = ingestion.ecrire(morceaux)
+    if not morceaux:
+        raise SystemExit("0 morceau : vérifiez SOURCES dans rag/config.py.")
 
     longueurs = [len(m.texte) for m in morceaux]
     print(f"\n{len(fichiers)} fichiers → {len(morceaux)} morceaux  ({chemin})")

@@ -57,3 +57,11 @@ def test_ingestion_complete_dedoublonne(tmp_path):
     assert {m.source for m in morceaux} == {f"{tmp_path.name}/a.md", f"{tmp_path.name}/sous/b.md"}
     chemin = ingestion.ecrire(morceaux, tmp_path / "m.jsonl")
     assert [m.id for m in ingestion.lire(chemin)] == [m.id for m in morceaux]
+
+
+def test_recoupage_garde_la_mise_en_page_des_lignes():
+    tableau = "\n".join(f"{i} Classe{i}        règle numéro {i} assez longue pour remplir" for i in range(40))
+    bouts = recouper(tableau, taille=600, chevauchement=100)
+    assert len(bouts) > 1
+    assert all("\n\n" not in b for b in bouts)       # pas de lignes vides insérées
+    assert bouts[1].split("\n")[0].startswith(tuple("0123456789"))  # reprise en début de ligne
