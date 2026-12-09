@@ -73,8 +73,9 @@ python -m scripts.demander                      # mode conversation
 
 | Question | Modèle seul (`qwen2.5:7b`) | Avec RAG |
 |---|---|---|
-| Un appel sans réponse compte-t-il comme contact ? | « peut effectivement être considéré comme un type de contact » — faux | |
-| Qu'est-ce que la règle Q18 ? | ne sait pas, puis invente un « exemple hypothétique » | |
+| Un appel sans réponse compte-t-il comme contact ? | « peut effectivement être considéré comme un type de contact » — faux | bons extraits retrouvés, réponses à moitié juste (confond avec les clôtures en masse), sans citation |
+| Qu'est-ce que la règle Q18 ? | ne sait pas, puis invente un « exemple hypothétique » | mauvais extraits (Q12, Q17), le modèle invente au lieu de refuser |
+| hors sujet | | refus correct
 
 ## Structure
 
