@@ -75,6 +75,21 @@ La recherche et la génération sont **mesurées séparément**, pour savoir quo
 - **Convention de nommage** : le tableau de la charte est retrouvé, mais trop bas (rang 4) et incomplet.
 - 33 questions écrites par l'auteur du projet : c'est assez pour comparer des réglages, pas pour garantir un taux d'erreur en production.
 
+## Vitesse
+
+`scripts/mesurer_vitesse.py` découpe le temps de chaque réponse : embedding, recherche, chargement du modèle, délai avant le premier mot, écriture.
+
+| | Avant | Après |
+|---|---|---|
+| Recherche (embedding + vecteurs + BM25) | 2,2 s | **0,1 s** |
+| Délai avant le premier mot | 4,8 s | **0,3 s** |
+| Réponse complète, mode Standard (≈ 9 tokens/s) | ≈ 12 s | **≈ 7,5 s** |
+| Réponse complète, mode Performances (≈ 34 tokens/s) | — | *à mesurer* |
+
+- **Mesurer avant d'optimiser.** Mon hypothèse de départ (modèles déchargés entre deux questions, contexte trop grand) était fausse : les deux modèles restaient bien en mémoire graphique. Réduire le contexte n'a rien changé et n'a pas été gardé.
+- **Le vrai coupable : `localhost` sous Windows.** Chaque nouvelle connexion essaie d'abord IPv6, sur laquelle Ollama n'écoute pas, et perd 2 s avant de passer en IPv4. Passer à `127.0.0.1` a retiré 4 s par question (embedding et génération).
+- **Le reste dépend du portable, pas du code.** La vitesse d'écriture du même modèle a varié de 2 à 34 tokens/s selon le mode d'alimentation, le profil du ventilateur et la chauffe.
+
 ## Installation (Windows, PowerShell)
 
 1. Installer [Ollama](https://ollama.com/download), puis :
@@ -112,6 +127,7 @@ python -m scripts.demander "Qu'est-ce que la règle Q18 ?" --passages
 python -m scripts.evaluer --nom essai                  # évaluation complète
 python -m scripts.evaluer --nom essai --vecteurs --comparer final   # comparer un réglage
 python -m scripts.tester_modeles                       # modèles seuls, sans RAG
+python -m scripts.mesurer_vitesse --nom essai          # où passe le temps
 ```
 
 ## Structure
@@ -119,7 +135,7 @@ python -m scripts.tester_modeles                       # modèles seuls, sans RA
 ```
 app.py          interface Streamlit
 rag/            config, ingestion, index (vecteurs + BM25), réponse, évaluation
-scripts/        ingerer, indexer, demander, evaluer, tester_modeles
+scripts/        ingerer, indexer, demander, evaluer, tester_modeles, mesurer_vitesse
 eval/           jeu de 33 questions
 tests/          pytest (28 tests, sans Ollama)
 sources/        exports Markdown supplémentaires (hors Git)

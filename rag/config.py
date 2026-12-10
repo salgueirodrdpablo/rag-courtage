@@ -41,6 +41,8 @@ TAILLE_MIN = 80          # un morceau plus court est fusionné au précédent
 INDEXER_CONSTANTES = True
 
 # ── Modèles (Ollama) ─────────────────────────────────────────────────────
+# 127.0.0.1 et non localhost : sous Windows, « localhost » essaie d'abord IPv6 (::1),
+# qu'Ollama n'écoute pas, et attend environ 2 s avant de passer en IPv4 (jour 6).
 OLLAMA_URL = "http://127.0.0.1:11434"
 MODELE_EMBEDDING = "bge-m3"
 MODELE_GENERATION = "qwen2.5:7b"     # moins de 16 Go de RAM : "qwen2.5:3b"
