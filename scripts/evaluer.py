@@ -6,6 +6,12 @@
     python -m scripts.evaluer --nom k8 --k 8 --comparer base
     python -m scripts.evaluer --ids I01 R02              # quelques questions seulement
 
+Jour 4 — un réglage à la fois, toujours comparé à la référence :
+    python -m scripts.evaluer --nom hybride --hybride --comparer base_v2
+    python -m scripts.evaluer --nom prompt_v2 --prompt v2 --comparer base_v2
+    python -m scripts.evaluer --nom q14b --modele qwen2.5:14b --comparer base_v2
+    (constantes : python -m scripts.ingerer --constantes, puis scripts.indexer)
+
 Résultats : data/eval/<nom>.csv (une ligne par question, à ouvrir dans Excel)
             data/eval/<nom>.json (synthèse, sert aux comparaisons).
 """
@@ -19,6 +25,8 @@ from rag import config, evaluation, index, reponse
 LIBELLES = {
     "recherche_touche": "Recherche : bon extrait dans le top k",
     "recherche_mrr": "Recherche : MRR (rang du bon extrait)",
+    "recherche_contexte": "Recherche : réponse dans les extraits",
+    "faute_generation": "Réponse fausse malgré les bons extraits ↓",
     "reponse_juste": "Réponse juste (mots-clés)",
     "reponse_citee": "Réponse avec citation [n]",
     "reponse_bien_citee": "Citation d'une bonne source",
@@ -43,7 +51,16 @@ def main():
     p.add_argument("--juge", action="store_true")
     p.add_argument("--comparer", help="nom d'une évaluation précédente")
     p.add_argument("--ids", nargs="+")
+    p.add_argument("--hybride", action="store_true", help="recherche hybride (vecteurs + BM25)")
+    p.add_argument("--prompt", choices=["v1", "v2"])
+    p.add_argument("--modele", help="modèle de génération (ex. qwen2.5:14b)")
     a = p.parse_args()
+    if a.hybride:
+        config.RECHERCHE = "hybride"
+    if a.prompt:
+        config.PROMPT = a.prompt
+    if a.modele:
+        config.MODELE_GENERATION = a.modele
 
     questions = evaluation.charger()
     if a.ids:
@@ -59,18 +76,22 @@ def main():
         juge = None
         if a.juge and not a.recherche and not q.refus:
             juge = evaluation.juger(q.question, reponse.construire_prompt(q.question, passages), texte)
-        r = evaluation.evaluer_une(q, [p.source for p in passages], texte, duree, juge)
+        r = evaluation.evaluer_une(q, [p.source for p in passages], texte, duree, juge,
+                                   textes=[p.texte for p in passages])
         resultats.append(r)
 
         rang = "hors sujet" if q.refus else (f"rang {r.rang_bon_extrait}" if r.rang_bon_extrait else "RATÉ")
+        if not q.refus and not r.contexte:
+            rang += " (incomplet)"
         etat = "" if a.recherche else ("✓" if r.juste else "✗")
-        print(f"{n:2}/{len(questions)}  {q.id}  {rang:10} {etat}  {q.question[:60]}")
+        print(f"{n:2}/{len(questions)}  {q.id}  {rang:22} {etat}  {q.question[:55]}")
 
     s = evaluation.synthese(resultats)
     if a.recherche:
         s = {k: v for k, v in s.items() if k.startswith("recherche") or k in ("questions", "par_categorie")}
     s["reglages"] = {"k": a.k, "modele": config.MODELE_GENERATION, "embedding": config.MODELE_EMBEDDING,
-                     "taille": config.TAILLE_MORCEAU, "chevauchement": config.CHEVAUCHEMENT}
+                     "recherche": config.RECHERCHE, "prompt": config.PROMPT,
+                     "morceaux_indexes": index.base().get_collection(index.COLLECTION).count()}
     dossier = config.DOSSIER_DATA / "eval"
     f_csv, _ = evaluation.ecrire(resultats, s, dossier, a.nom)
 

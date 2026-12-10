@@ -35,6 +35,9 @@ DOSSIERS_IGNORES = {".git", ".venv", "venv", "__pycache__", "data", "reports",
 TAILLE_MORCEAU = 1200
 CHEVAUCHEMENT = 200
 TAILLE_MIN = 80          # un morceau plus court est fusionné au précédent
+# Jour 4 : indexer aussi les constantes Python (REGLES, SEUIL_MINUTE = 20…).
+# Les définitions exactes sont souvent dans le code, pas dans les commentaires.
+INDEXER_CONSTANTES = False
 
 # ── Modèles (Ollama) ─────────────────────────────────────────────────────
 OLLAMA_URL = "http://localhost:11434"
@@ -45,6 +48,10 @@ MODELES_A_COMPARER = ["qwen2.5:7b", "mistral:7b", "llama3.2:3b"]
 # ── Recherche et génération ──────────────────────────────────────────────
 TOP_K = 5                # extraits envoyés au modèle
 NUM_CTX = 8192           # fenêtre de contexte demandée à Ollama (défaut trop court : 2048)
+# Jour 4 : "vecteurs" (sens) ou "hybride" (sens + mots exacts, fusion RRF)
+RECHERCHE = "vecteurs"
+CANDIDATS_HYBRIDE = 20   # candidats pris dans chaque recherche avant fusion
+PROMPT = "v1"            # "v1" (jour 2) ou "v2" (jour 4)
 
 # ── Fichiers produits ────────────────────────────────────────────────────
 DOSSIER_DATA = RACINE / "data"

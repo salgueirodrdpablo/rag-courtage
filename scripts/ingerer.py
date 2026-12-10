@@ -18,7 +18,10 @@ def main():
     p.add_argument("--taille", type=int, help="taille max d'un morceau (caractères)")
     p.add_argument("--chevauchement", type=int)
     p.add_argument("--exemples", type=int, default=0)
+    p.add_argument("--constantes", action="store_true", help="indexer aussi les constantes Python (jour 4)")
     a = p.parse_args()
+    if a.constantes:
+        config.INDEXER_CONSTANTES = True
     if a.taille:
         config.TAILLE_MORCEAU = a.taille
     if a.chevauchement is not None:
@@ -39,7 +42,8 @@ def main():
 
     longueurs = [len(m.texte) for m in morceaux]
     print(f"\n{len(fichiers)} fichiers → {len(morceaux)} morceaux  ({chemin})")
-    print(f"Réglages : taille {config.TAILLE_MORCEAU}, chevauchement {config.CHEVAUCHEMENT}")
+    print(f"Réglages : taille {config.TAILLE_MORCEAU}, chevauchement {config.CHEVAUCHEMENT}, "
+          f"constantes {'oui' if config.INDEXER_CONSTANTES else 'non'}")
     print(f"Longueur : médiane {statistics.median(longueurs):.0f}, "
           f"min {min(longueurs)}, max {max(longueurs)} caractères")
     print("Par type :", dict(Counter(m.type for m in morceaux)))

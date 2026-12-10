@@ -2,7 +2,7 @@
 
 Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](https://github.com/salgueirodrdpablo/courtage-qualite-donnees) en citant ses sources. Tout tourne en local avec Ollama : aucune donnée ne quitte la machine.
 
-> En cours de construction : jour 3 sur 5.
+> En cours de construction : jour 4 sur 5.
 
 ## Plan
 
@@ -11,7 +11,7 @@ Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](
 | 1 | Ollama, comparaison des modèles, ingestion et découpage | ✅ |
 | 2 | Embeddings, base vectorielle, première réponse sourcée | ✅ |
 | 3 | Jeu d'évaluation (33 questions) et mesures | ✅ |
-| 4 | Recherche hybride, reranking, réglages du découpage | |
+| 4 | Recherche hybride, prompt v2, constantes indexées, mesures corrigées | ✅ |
 | 5 | Interface Streamlit, résultats avant / après | |
 
 ## Installation (Windows, PowerShell)
@@ -87,6 +87,29 @@ python -m scripts.evaluer --nom base_juge --juge     # + juge de fidélité
 | Citation / bonne source | la réponse cite `[n]`, et `[n]` vient d'une source attendue |
 | Refus à tort / corrects | refuse-t-il ce qu'il sait, accepte-t-il ce qu'il ne sait pas ? |
 | Juge (option) | le modèle juge si la réponse n'ajoute rien aux extraits |
+
+## Jour 4 — améliorer, une mesure à la fois
+
+Lecture des 10 échecs de `base` (`data\eval\base.csv`), classés par cause :
+
+| Cause | Questions | Correction | Réglage |
+|---|---|---|---|
+| Mesure fausse | P03 (réponse juste en numéros), R06 (question ambiguë) | questions corrigées, mots-clés en expression régulière, citations `[n]` retirées avant comparaison | — (nouvelle référence `base_v2`) |
+| Ingestion | I01, I02 : définitions dans `REGLES`, pas dans les commentaires | indexer les constantes Python | `ingerer --constantes` |
+| Recherche | P04 : tableau jamais retrouvé | vecteurs + BM25, fusion RRF | `--hybride` |
+| Génération | R02, R03, R04, P02 | prompt v2 : exceptions, valeurs des constantes, une seule règle | `--prompt v2` |
+
+Nouvelles mesures : **réponse dans les extraits** (tous les mots-clés attendus sont dans le contexte envoyé) et **réponse fausse malgré les bons extraits** (faute de la génération seule).
+
+```powershell
+python -m scripts.evaluer --nom base_v2                                  # nouvelle référence
+python -m scripts.evaluer --nom prompt_v2 --prompt v2 --comparer base_v2
+python -m scripts.evaluer --nom hybride --hybride --comparer base_v2
+python -m scripts.ingerer --constantes; python -m scripts.indexer
+python -m scripts.evaluer --nom constantes --comparer base_v2
+python -m scripts.evaluer --nom tout --hybride --prompt v2 --comparer base_v2
+python -m scripts.evaluer --nom tout_14b --hybride --prompt v2 --modele qwen2.5:14b --comparer tout
+```
 
 ## Avant / après
 

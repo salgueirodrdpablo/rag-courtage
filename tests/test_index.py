@@ -57,3 +57,19 @@ def test_prompt_numerote_les_extraits():
                                   index.Resultat("texte B", "b.md", "B", 0.2)])
     assert "[1] (source : a.md)\ntexte A" in p and "[2] (source : b.md)" in p
     assert p.endswith("Question : Q ?")
+
+
+def test_fusion_rrf_favorise_l_accord_des_deux_classements():
+    assert set(index.fusion_rrf(["a", "b", "c"], ["c", "b", "x"])[:2]) == {"b", "c"}
+
+
+def test_hybride_trouve_un_code_exact(client):
+    m = MORCEAUX + [Morceau("[Q18] Clients sans aucune échéance ouverte.", "d.sql", "Q18", "sql"),
+                    Morceau("[Q17] Tâches au statut désactivé.", "e.sql", "Q17", "sql")]
+    index.construire(m, faux_embed, client=client)
+    r = index.chercher("Que dit la règle Q18 ?", faux_embed, k=2, client=client, mode="hybride")
+    assert r[0].source == "d.sql"
+
+
+def test_jetons_sans_accents():
+    assert index.jetons("Échéance Q18, SEUIL_MINUTE") == ["echeance", "q18", "seuil_minute"]

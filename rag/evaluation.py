@@ -7,9 +7,14 @@ RECHERCHE — les bons extraits sont-ils retrouvés ?
   MRR       1 / rang du premier bon extrait (1 = en tête, 0,5 = 2e…) :
             récompense un bon extrait placé haut
 
+  contexte    la réponse attendue est DANS les extraits (tous les mots-clés
+              s'y trouvent). C'est la mesure qui tranche : contexte
+              suffisant + réponse fausse = faute de la génération.
+
 RÉPONSE — le modèle en fait-il bon usage ?
   justesse    tous les groupes de mots-clés attendus sont dans la réponse
-              (un groupe = des variantes : ["e-mail", "email"])
+              (un groupe = des variantes : ["e-mail", "email"] ;
+              « re: » = expression régulière : "re:\\b5\\b")
   citée       la réponse cite au moins un extrait [n]
   bien citée  un extrait cité vient d'une source attendue
   refus       question hors sujet → « Je ne trouve pas… » ;
@@ -39,6 +44,12 @@ def normaliser(t: str) -> str:
     return re.sub(r"\s+", " ", t.replace(" ", " ").replace(" ", " "))
 
 
+def contient(texte_norm: str, variante: str) -> bool:
+    if variante.startswith("re:"):
+        return re.search(variante[3:], texte_norm) is not None
+    return normaliser(variante) in texte_norm
+
+
 @dataclass
 class Question:
     id: str
@@ -63,6 +74,7 @@ class Resultat:
     rang_bon_extrait: int | None     # 1..k, None = absent
     touche: bool | None              # None pour une question hors sujet
     rr: float | None
+    contexte: bool | None            # la réponse attendue est dans les extraits
     reponse: str
     a_refuse: bool
     mots_trouves: int
@@ -80,14 +92,19 @@ def citations(reponse: str) -> set[int]:
 
 
 def evaluer_une(q: Question, sources_retrouvees: list[str], reponse: str,
-                secondes: float = 0.0, juge: str | None = None) -> Resultat:
+                secondes: float = 0.0, juge: str | None = None,
+                textes: list[str] | None = None) -> Resultat:
     def attendue(src: str) -> bool:
         return any(s.lower() in src.lower() for s in q.sources)
 
     rang = next((i for i, s in enumerate(sources_retrouvees, start=1) if attendue(s)), None)
-    norm = normaliser(reponse)
+    norm = normaliser(re.sub(r"\[\d{1,2}\]", " ", reponse))   # « [1] » ne doit pas valider « 1 »
     a_refuse = PHRASE_REFUS in norm
-    trouves = sum(any(normaliser(v) in norm for v in groupe) for groupe in q.mots_cles)
+    trouves = sum(any(contient(norm, v) for v in groupe) for groupe in q.mots_cles)
+    contexte = None
+    if textes is not None and not q.refus:
+        ctx = normaliser(" ".join(textes))
+        contexte = all(any(contient(ctx, v) for v in groupe) for groupe in q.mots_cles)
     cites = {n for n in citations(reponse) if 1 <= n <= len(sources_retrouvees)}
 
     if q.refus:
@@ -102,6 +119,7 @@ def evaluer_une(q: Question, sources_retrouvees: list[str], reponse: str,
         rang_bon_extrait=rang,
         touche=None if q.refus else rang is not None,
         rr=None if q.refus else (1 / rang if rang else 0.0),
+        contexte=contexte,
         reponse=reponse, a_refuse=a_refuse, mots_trouves=trouves,
         mots_attendus=len(q.mots_cles), juste=juste, citee=bool(cites),
         bien_citee=bien_citee, juge=juge, secondes=round(secondes, 1),
@@ -120,6 +138,8 @@ def synthese(resultats: list[Resultat]) -> dict:
         "questions": len(resultats),
         "recherche_touche": _moyenne(r.touche for r in projet),
         "recherche_mrr": _moyenne(r.rr for r in projet),
+        "recherche_contexte": _moyenne(r.contexte for r in projet),
+        "faute_generation": _moyenne((r.contexte and not r.juste) for r in projet if r.contexte is not None),
         "reponse_juste": _moyenne(r.juste for r in projet),
         "reponse_citee": _moyenne(r.citee for r in projet),
         "reponse_bien_citee": _moyenne(r.bien_citee for r in projet),

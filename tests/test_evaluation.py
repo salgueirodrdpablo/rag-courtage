@@ -71,4 +71,20 @@ def test_reponses_attendues_presentes_dans_les_sources():
         textes = [t for nom, t in fichiers.items() if nom in q.sources]
         assert textes, f"{q.id} : aucune source attendue trouvée"
         for groupe in q.mots_cles:
-            assert any(normaliser(v) in t for t in textes for v in groupe), f"{q.id} : {groupe}"
+            assert any(evaluation.contient(t, v) for t in textes for v in groupe), f"{q.id} : {groupe}"
+
+
+def test_mot_cle_regex():
+    q = Question("P", "procédure", "?", sources=["a.md"], mots_cles=[["extraction", "re:\\b1\\b"]])
+    assert evaluer_une(q, ["a.md"], "Les étapes 1, 2 et 5 [1]").juste
+    assert not evaluer_une(q, ["a.md"], "Les étapes 12 et 15 [1]").juste
+
+
+def test_contexte_suffisant_separe_recherche_et_generation():
+    r = evaluer_une(Q, SRC, "Je ne sais pas", textes=["un e-mail", "un rendez-vous passé"])
+    assert r.contexte is True and not r.juste          # faute de la génération
+    r = evaluer_une(Q, SRC, "", textes=["un e-mail seulement"])
+    assert r.contexte is False                         # faute de la recherche
+    s = synthese([evaluer_une(Q, SRC, "e-mail rendez-vous [2]", textes=["e-mail rendez-vous"]),
+                  evaluer_une(Q, SRC, "rien", textes=["e-mail rendez-vous"])])
+    assert s["recherche_contexte"] == 1.0 and s["faute_generation"] == 0.5

@@ -179,7 +179,10 @@ def decouper_python(texte: str, source: str) -> list[Morceau]:
                 for bout in recouper(d):
                     morceaux.append(Morceau(f"[{titre}]\n{bout}", source, titre, "python"))
 
-    # Blocs de commentaires d'au moins 3 lignes (les règles datées y sont)
+    if config.INDEXER_CONSTANTES:
+        morceaux.extend(constantes_python(arbre, texte, source, nom))
+
+    # Blocs de commentaires d'au moins 2 lignes (les règles datées y sont)
     bloc, debut = [], 0
     for i, ligne in enumerate(texte.splitlines() + [""], start=1):
         s = ligne.strip()
@@ -195,6 +198,40 @@ def decouper_python(texte: str, source: str) -> list[Morceau]:
                 for bout in recouper(corps):
                     morceaux.append(Morceau(f"[{titre}]\n{bout}", source, titre, "python"))
             bloc = []
+    return morceaux
+
+
+LITTERAUX = (ast.Constant, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.Call, ast.BinOp)
+
+
+def constantes_python(arbre: ast.Module, texte: str, source: str, nom: str) -> list[Morceau]:
+    """Constantes de module (NOM = valeur) : seuils, listes de statuts, tables
+    de règles. Une liste d'appels dict(...) donne un morceau par élément
+    (une règle = un morceau, titré par son id) ; le reste est regroupé dans
+    un morceau « constantes » par fichier."""
+    morceaux, simples = [], []
+    for n in arbre.body:
+        if not (isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, LITTERAUX)):
+            continue
+        cible = n.targets[0] if isinstance(n, ast.Assign) else n.target
+        if not (isinstance(cible, ast.Name) and cible.id.isupper()):
+            continue                          # seulement les CONSTANTES
+        if isinstance(n.value, ast.Call) and not isinstance(n.value.func, ast.Name):
+            continue                          # Path(...).parent etc. : pas une donnée
+        seg = ast.get_source_segment(texte, n) or ""
+        elements = n.value.elts if isinstance(n.value, (ast.List, ast.Tuple)) else []
+        if elements and all(isinstance(e, (ast.Call, ast.Dict)) for e in elements):
+            for e in elements:
+                bout = ast.get_source_segment(texte, e) or ""
+                ident = re.search(r"""id\s*[=:]\s*["']([^"']+)""", bout)
+                titre = f"{nom} > {cible.id}" + (f" {ident.group(1)}" if ident else "")
+                morceaux.append(Morceau(f"[{titre}]\n{bout}", source, titre, "python"))
+        elif len(seg) <= config.TAILLE_MORCEAU:
+            simples.append(seg)
+    if simples:
+        titre = f"{nom} > constantes"
+        for bout in recouper("\n".join(simples)):
+            morceaux.append(Morceau(f"[{titre}]\n{bout}", source, titre, "python"))
     return morceaux
 
 

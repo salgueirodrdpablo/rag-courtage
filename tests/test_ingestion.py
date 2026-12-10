@@ -65,3 +65,18 @@ def test_recoupage_garde_la_mise_en_page_des_lignes():
     assert len(bouts) > 1
     assert all("\n\n" not in b for b in bouts)       # pas de lignes vides insérées
     assert bouts[1].split("\n")[0].startswith(tuple("0123456789"))  # reprise en début de ligne
+
+
+def test_constantes_python(monkeypatch):
+    monkeypatch.setattr(config, "INDEXER_CONSTANTES", True)
+    src = ('SEUIL_MINUTE = 20\nRACINE = Path(__file__).parent\nx = 3\n'
+           'REGLES = [\n    dict(id="Q18", libelle="Clients sans échéance"),\n'
+           '    dict(id="Q17", libelle="Statut désactivé"),\n]\n')
+    m = {x.titre: x.texte for x in decouper_python(src, "a/qc.py")}
+    assert "qc.py > REGLES Q18" in m and "Clients sans échéance" in m["qc.py > REGLES Q18"]
+    assert "SEUIL_MINUTE = 20" in m["qc.py > constantes"]
+    assert "RACINE" not in m["qc.py > constantes"] and "x = 3" not in m["qc.py > constantes"]
+
+
+def test_constantes_desactivees_par_defaut():
+    assert not any("constantes" in x.titre for x in decouper_python("SEUIL = 20\n", "a/qc.py"))
