@@ -78,5 +78,6 @@ def test_constantes_python(monkeypatch):
     assert "RACINE" not in m["qc.py > constantes"] and "x = 3" not in m["qc.py > constantes"]
 
 
-def test_constantes_desactivees_par_defaut():
+def test_constantes_desactivables(monkeypatch):
+    monkeypatch.setattr(config, "INDEXER_CONSTANTES", False)
     assert not any("constantes" in x.titre for x in decouper_python("SEUIL = 20\n", "a/qc.py"))

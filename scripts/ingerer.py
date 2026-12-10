@@ -18,10 +18,13 @@ def main():
     p.add_argument("--taille", type=int, help="taille max d'un morceau (caractères)")
     p.add_argument("--chevauchement", type=int)
     p.add_argument("--exemples", type=int, default=0)
-    p.add_argument("--constantes", action="store_true", help="indexer aussi les constantes Python (jour 4)")
+    p.add_argument("--constantes", action="store_true", help="indexer les constantes Python (défaut)")
+    p.add_argument("--sans-constantes", action="store_true", help="comme aux jours 1 à 3")
     a = p.parse_args()
     if a.constantes:
         config.INDEXER_CONSTANTES = True
+    if a.sans_constantes:
+        config.INDEXER_CONSTANTES = False
     if a.taille:
         config.TAILLE_MORCEAU = a.taille
     if a.chevauchement is not None:

@@ -51,12 +51,15 @@ def main():
     p.add_argument("--juge", action="store_true")
     p.add_argument("--comparer", help="nom d'une évaluation précédente")
     p.add_argument("--ids", nargs="+")
-    p.add_argument("--hybride", action="store_true", help="recherche hybride (vecteurs + BM25)")
+    p.add_argument("--hybride", action="store_true", help="recherche hybride (défaut)")
+    p.add_argument("--vecteurs", action="store_true", help="recherche par vecteurs seuls")
     p.add_argument("--prompt", choices=["v1", "v2"])
     p.add_argument("--modele", help="modèle de génération (ex. qwen2.5:14b)")
     a = p.parse_args()
     if a.hybride:
         config.RECHERCHE = "hybride"
+    if a.vecteurs:
+        config.RECHERCHE = "vecteurs"
     if a.prompt:
         config.PROMPT = a.prompt
     if a.modele:

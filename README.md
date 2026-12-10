@@ -1,18 +1,80 @@
-# Assistant RAG local — projet qualité des données CRM
+# Assistant RAG local — documentation d'un projet data
+![Aperçu de l'interface](docs/apercu.png)
 
-Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](https://github.com/salgueirodrdpablo/courtage-qualite-donnees) en citant ses sources. Tout tourne en local avec Ollama : aucune donnée ne quitte la machine.
+Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](https://github.com/salgueirodrdpablo/courtage-qualite-donnees) (qualité des données d'un CRM de courtier en assurances) **en citant ses sources**, et qui refuse de répondre quand la documentation ne dit rien.
 
-> En cours de construction : jour 4 sur 5.
+Tout tourne en local avec [Ollama](https://ollama.com) : **aucune donnée ne quitte la machine**.
 
-## Plan
+**Résultat : de 75 % à 89 % de réponses justes** sur un jeu de 33 questions, sans changer de modèle, seulement en améliorant ce qu'on lui donne à lire. Chaque amélioration a été mesurée séparément, et celles qui n'aidaient pas ont été écartées.
 
-| Jour | Étape | État |
+## Avant / après
+
+Sans RAG, le modèle invente :
+
+| Question | `qwen2.5:7b` seul | Avec l'assistant |
 |---|---|---|
-| 1 | Ollama, comparaison des modèles, ingestion et découpage | ✅ |
-| 2 | Embeddings, base vectorielle, première réponse sourcée | ✅ |
-| 3 | Jeu d'évaluation (33 questions) et mesures | ✅ |
-| 4 | Recherche hybride, prompt v2, constantes indexées, mesures corrigées | ✅ |
-| 5 | Interface Streamlit, résultats avant / après | |
+| Un appel sans réponse compte-t-il comme contact ? | « peut effectivement être considéré comme un type de contact » — **faux** | non : les NR1…NR5 sont exclus, sauf s'ils sont suivis sous 2 jours d'un rendez-vous [2] |
+| Qu'est-ce que la règle Q18 ? | « je n'ai pas d'informations », puis invente un « exemple hypothétique » | clients du périmètre sans aucune échéance ouverte, hors « Ne pas contacter » [1] |
+| Quelle est la capitale du Pérou ? | Lima | « Je ne trouve pas cette information dans la documentation du projet. » |
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    S[Docs, code Python, SQL<br/>du portfolio] -->|découpage| M[≈ 400 morceaux]
+    M -->|bge-m3| V[(ChromaDB<br/>vecteurs)]
+    M --> B[(BM25<br/>mots exacts)]
+    Q[Question] --> V & B
+    V & B -->|fusion RRF| E[5 extraits]
+    E --> L[qwen2.5:7b<br/>répond en citant 1, 2…<br/>ou refuse]
+```
+
+1. **Ingestion** (`rag/ingestion.py`) : Markdown découpé selon ses titres, chaque morceau gardant le chemin de ses titres (« Règles > Q07 — Doublons ») ; pour le Python, docstrings, commentaires et **constantes** (`REGLES`, `SEUIL_MINUTE = 20`) ; pour le SQL, les commentaires de chaque vue.
+2. **Recherche hybride** (`rag/index.py`) : embeddings `bge-m3` pour le sens, BM25 pour les mots exacts (codes Q18, noms de constantes), classements fusionnés par Reciprocal Rank Fusion.
+3. **Génération** (`rag/reponse.py`) : le modèle ne reçoit que les extraits numérotés, doit citer `[n]` après chaque affirmation et dire « Je ne trouve pas » sinon. Température 0.
+
+## Évaluation
+
+33 questions (`eval/questions.json`) : règles métier, identifiants de règles, procédures, pièges techniques, chiffres, et 5 questions hors sujet qui doivent être refusées. Un test vérifie que les réponses attendues figurent bien dans les sources : le jeu d'évaluation est lui-même contrôlé.
+
+La recherche et la génération sont **mesurées séparément**, pour savoir quoi corriger :
+
+| Mesure | Question posée |
+|---|---|
+| Réponse dans les extraits | la recherche a-t-elle fourni ce qu'il fallait ? |
+| Fausse malgré les bons extraits | le modèle a-t-il mal lu ? |
+| Réponse juste | tous les éléments attendus sont-ils dans la réponse ? |
+| Bonne source citée | la citation `[n]` renvoie-t-elle à une source attendue ? |
+| Refus corrects / à tort | refuse-t-il ce qu'il ne sait pas, et seulement ça ? |
+
+### Résultats
+
+| Version | Réponse dans les extraits | **Réponse juste** | Bonne source citée | Refus corrects | Refus à tort |
+|---|---|---|---|---|---|
+| Référence (vecteurs seuls) | 89 % | 75 % | 79 % | 100 % | 4 % |
+| + prompt plus directif | 89 % | 75 % | 64 % | 100 % | 7 % |
+| + constantes indexées | 96 % | 82 % | 82 % | 100 % | 4 % |
+| + recherche hybride | 96 % | 86 % | 82 % | 100 % | 0 % |
+| **Retenu : hybride + constantes** | **96 %** | **89 %** | **86 %** | **100 %** | **4 %** |
+| Même configuration, `qwen2.5:14b` | 96 % | 93 % | 93 % | **80 %** | 4 % |
+
+*33 questions : une question vaut environ 3 points.*
+
+### Ce que j'en retiens
+
+- **Lire les échecs avant de corriger.** Les 10 échecs de départ avaient quatre causes différentes : une mesure fausse, une ingestion incomplète, une recherche ratée, une génération ratée. Chacune appelait une correction différente.
+- **Corriger la mesure d'abord.** Une réponse juste formulée autrement (« étapes 1, 2 et 5 ») était comptée fausse, et la citation « [1] » validait par erreur le chiffre « 1 ». Une mesure fausse fausse toutes les comparaisons qui suivent.
+- **La recherche hybride est le meilleur gain.** Les embeddings captent le sens mais confondent Q17 et Q18 ; les mots exacts les distinguent.
+- **Un bug de découpage cassait la recherche.** Les tableaux des docstrings étaient éclatés ligne par ligne ; une fois la mise en page gardée, Q18 est passée de « ratée » au rang 1.
+- **Le prompt plus directif n'a pas été gardé.** Il réglait une question, en cassait une autre et dégradait les citations : un modèle de 7B s'embrouille dans des consignes plus longues.
+- **Le modèle plus gros n'a pas été gardé.** Le 14B gagne une question mais a répondu à « Qui a gagné la Coupe du monde 2022 ? » avec ses propres connaissances. Pour un assistant documentaire, c'est le pire défaut : on ne sait plus si la réponse vient de la doc. Et il est 2 fois plus lent.
+
+### Limites connues
+
+- **Appels sans réponse** : la documentation donne la règle mais pas sa raison, et l'exception (« sauf si suivi sous 2 jours ») est dans une autre cellule du tableau. Le modèle la contredit parfois. La correction passerait par la documentation, pas par le modèle : l'évaluation sert aussi d'audit de la doc.
+- **Réponses partielles** : à une question large (« toutes les conditions pour être Actif »), le modèle répond avec ce qu'il trouve puis ajoute « Je ne trouve pas cette information ». L'interface le signale comme réponse partielle plutôt que de retoucher le prompt.
+- **Convention de nommage** : le tableau de la charte est retrouvé, mais trop bas (rang 4) et incomplet.
+- 33 questions écrites par l'auteur du projet : c'est assez pour comparer des réglages, pas pour garantir un taux d'erreur en production.
 
 ## Installation (Windows, PowerShell)
 
@@ -20,10 +82,10 @@ Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](
 
    ```powershell
    ollama pull qwen2.5:7b      # moins de 16 Go de RAM : qwen2.5:3b
-   ollama pull bge-m3          # embeddings, servira au jour 2
+   ollama pull bge-m3
    ```
 
-2. Cloner le portfolio **à côté** de ce dépôt :
+2. Cloner le portfolio **à côté** de ce dépôt (ou indiquer son chemin dans `rag/config.py`, `SOURCES`) :
 
    ```
    Documents\
@@ -31,99 +93,40 @@ Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](
      rag-courtage\
    ```
 
-3. Environnement Python :
+3. Environnement Python et index :
 
    ```powershell
    cd rag-courtage
    python -m venv .venv
    .venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    python -m pytest -q
+   python -m scripts.ingerer
+   python -m scripts.indexer
    ```
 
-## Jour 1
+## Utilisation
 
 ```powershell
-python -m scripts.tester_modeles               # le « avant » : le modèle seul invente
-python -m scripts.ingerer --exemples 3         # découpe les sources → data\morceaux.jsonl
-python -m scripts.ingerer --taille 600         # comparer l'effet de la taille
+streamlit run app.py                                   # interface web
+python -m scripts.demander "Qu'est-ce que la règle Q18 ?" --passages
+python -m scripts.evaluer --nom essai                  # évaluation complète
+python -m scripts.evaluer --nom essai --vecteurs --comparer final   # comparer un réglage
+python -m scripts.tester_modeles                       # modèles seuls, sans RAG
 ```
-
-**Découpage** (`rag/ingestion.py`) :
-
-- Markdown coupé sur les titres ; chaque morceau commence par le chemin de ses titres (`[Règles > Q07 — Doublons]`), sinon « Comment on y est arrivé » ne veut rien dire seul.
-- Python : docstrings et blocs de commentaires seulement, là où les règles sont expliquées.
-- SQL : commentaires de chaque vue, avec le nom de la vue.
-- Section trop longue : recoupée par paragraphes, avec chevauchement.
-- Morceau trop court : fusionné avec le précédent.
-
-## Jour 2
-
-```powershell
-python -m scripts.ingerer
-python -m scripts.indexer                       # embeddings bge-m3 → data\chroma
-python -m scripts.demander "Pourquoi un appel sans réponse ne compte pas comme contact ?" --passages
-python -m scripts.demander                      # mode conversation
-```
-
-- **Recherche** (`rag/index.py`) : la question est transformée en vecteur, ChromaDB renvoie les 5 morceaux les plus proches (distance cosinus).
-- **Génération** (`rag/reponse.py`) : le modèle reçoit les extraits numérotés et doit répondre uniquement avec eux, citer `[1]`, `[2]`…, et dire « Je ne trouve pas » sinon. Température 0, contexte de 8 192 tokens (celui d'Ollama par défaut est trop court et tronque les extraits en silence).
-
-## Jour 3 — évaluation
-
-```powershell
-python -m scripts.evaluer --nom base --recherche     # recherche seule, environ 1 min
-python -m scripts.evaluer --nom base                 # complet, environ 5 min
-python -m scripts.evaluer --nom base_juge --juge     # + juge de fidélité
-```
-
-33 questions (`eval/questions.json`) : règles métier, identifiants de règles (Q02, Q18…), procédures, pièges techniques, chiffres, et 5 questions hors sujet qui doivent être refusées. Pour chacune : les sources attendues et les mots-clés que doit contenir une bonne réponse. Un test vérifie que ces mots-clés figurent bien dans les sources attendues : le jeu d'évaluation est lui-même contrôlé.
-
-| Mesure | Ce qu'elle dit |
-|---|---|
-| Bon extrait dans le top k | la recherche a-t-elle trouvé au moins un passage d'une source attendue ? |
-| MRR | à quel rang (1 = en tête) ? |
-| Réponse juste | tous les mots-clés attendus sont dans la réponse |
-| Citation / bonne source | la réponse cite `[n]`, et `[n]` vient d'une source attendue |
-| Refus à tort / corrects | refuse-t-il ce qu'il sait, accepte-t-il ce qu'il ne sait pas ? |
-| Juge (option) | le modèle juge si la réponse n'ajoute rien aux extraits |
-
-## Jour 4 — améliorer, une mesure à la fois
-
-Lecture des 10 échecs de `base` (`data\eval\base.csv`), classés par cause :
-
-| Cause | Questions | Correction | Réglage |
-|---|---|---|---|
-| Mesure fausse | P03 (réponse juste en numéros), R06 (question ambiguë) | questions corrigées, mots-clés en expression régulière, citations `[n]` retirées avant comparaison | — (nouvelle référence `base_v2`) |
-| Ingestion | I01, I02 : définitions dans `REGLES`, pas dans les commentaires | indexer les constantes Python | `ingerer --constantes` |
-| Recherche | P04 : tableau jamais retrouvé | vecteurs + BM25, fusion RRF | `--hybride` |
-| Génération | R02, R03, R04, P02 | prompt v2 : exceptions, valeurs des constantes, une seule règle | `--prompt v2` |
-
-Nouvelles mesures : **réponse dans les extraits** (tous les mots-clés attendus sont dans le contexte envoyé) et **réponse fausse malgré les bons extraits** (faute de la génération seule).
-
-```powershell
-python -m scripts.evaluer --nom base_v2                                  # nouvelle référence
-python -m scripts.evaluer --nom prompt_v2 --prompt v2 --comparer base_v2
-python -m scripts.evaluer --nom hybride --hybride --comparer base_v2
-python -m scripts.ingerer --constantes; python -m scripts.indexer
-python -m scripts.evaluer --nom constantes --comparer base_v2
-python -m scripts.evaluer --nom tout --hybride --prompt v2 --comparer base_v2
-python -m scripts.evaluer --nom tout_14b --hybride --prompt v2 --modele qwen2.5:14b --comparer tout
-```
-
-## Avant / après
-
-| Question | Modèle seul (`qwen2.5:7b`) | Avec RAG |
-|---|---|---|
-| Un appel sans réponse compte-t-il comme contact ? | « peut effectivement être considéré comme un type de contact » — faux | |
-| Qu'est-ce que la règle Q18 ? | ne sait pas, puis invente un « exemple hypothétique » | |
 
 ## Structure
 
 ```
-rag/            code réutilisable (config, ingestion…)
-scripts/        points d'entrée, un par étape
-tests/          pytest
+app.py          interface Streamlit
+rag/            config, ingestion, index (vecteurs + BM25), réponse, évaluation
+scripts/        ingerer, indexer, demander, evaluer, tester_modeles
+eval/           jeu de 33 questions
+tests/          pytest (28 tests, sans Ollama)
 sources/        exports Markdown supplémentaires (hors Git)
-data/           fichiers produits (hors Git)
+data/           index et résultats d'évaluation (hors Git)
 ```
+
+## Stack
+
+Python · Ollama (`qwen2.5:7b`, `bge-m3`) · ChromaDB · rank-bm25 · Streamlit · pytest

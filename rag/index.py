@@ -65,6 +65,17 @@ class Resultat:
     distance: float
 
 
+def collection(client=None):
+    """La collection, après avoir vérifié qu'elle a été construite avec le
+    modèle d'embedding de la config (sinon les vecteurs sont incomparables)."""
+    col = (client or base()).get_collection(COLLECTION)
+    modele_index = (col.metadata or {}).get("modele")
+    if modele_index and modele_index != config.MODELE_EMBEDDING:
+        raise RuntimeError(f"Index construit avec {modele_index}, config = "
+                           f"{config.MODELE_EMBEDDING} : relancez scripts.indexer.")
+    return col
+
+
 def chercher(question: str, embed: Embedder, k: int | None = None, client=None,
              mode: str | None = None) -> list[Resultat]:
     """mode "vecteurs" (défaut du jour 2) ou "hybride" (jour 4)."""
@@ -75,12 +86,7 @@ def chercher(question: str, embed: Embedder, k: int | None = None, client=None,
 
 
 def chercher_vecteurs(question: str, embed: Embedder, k: int | None = None, client=None) -> list[Resultat]:
-    client = client or base()
-    col = client.get_collection(COLLECTION)
-    modele_index = (col.metadata or {}).get("modele")
-    if modele_index and modele_index != config.MODELE_EMBEDDING:
-        raise RuntimeError(f"Index construit avec {modele_index}, config = "
-                           f"{config.MODELE_EMBEDDING} : relancez scripts.indexer.")
+    col = collection(client)
     r = col.query(query_embeddings=embed([question]), n_results=k or config.TOP_K)
     return [Resultat(doc, meta["source"], meta["titre"], dist)
             for doc, meta, dist in zip(r["documents"][0], r["metadatas"][0], r["distances"][0])]
@@ -135,7 +141,7 @@ def fusion_rrf(*classements: list[str]) -> list[str]:
 def chercher_hybride(question: str, embed: Embedder, k: int, client=None) -> list[Resultat]:
     client = client or base()
     n = config.CANDIDATS_HYBRIDE
-    col = client.get_collection(COLLECTION)
+    col = collection(client)
     v = col.query(query_embeddings=embed([question]), n_results=min(n, col.count()))
     ids_vect = v["ids"][0]
     distances = dict(zip(ids_vect, v["distances"][0]))

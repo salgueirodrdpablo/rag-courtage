@@ -58,6 +58,7 @@ class Question:
     sources: list[str] = field(default_factory=list)
     mots_cles: list[list[str]] = field(default_factory=list)
     refus: bool = False
+    note: str = ""
 
 
 def charger(chemin: Path | None = None) -> list[Question]:
