@@ -1,5 +1,4 @@
 # Assistant RAG local — documentation d'un projet data
-![Aperçu de l'interface](docs/apercu.png)
 
 Un assistant qui répond aux questions sur le projet [courtage-qualite-donnees](https://github.com/salgueirodrdpablo/courtage-qualite-donnees) (qualité des données d'un CRM de courtier en assurances) **en citant ses sources**, et qui refuse de répondre quand la documentation ne dit rien.
 

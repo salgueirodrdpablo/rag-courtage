@@ -28,7 +28,8 @@ def embedder_ollama(modele: str | None = None) -> Embedder:
     modele = modele or config.MODELE_EMBEDDING
 
     def embed(textes: Sequence[str]) -> list[list[float]]:
-        return [list(v) for v in client.embed(model=modele, input=list(textes)).embeddings]
+        return [list(v) for v in client.embed(model=modele, input=list(textes),
+                                              keep_alive=config.KEEP_ALIVE).embeddings]
     return embed
 
 

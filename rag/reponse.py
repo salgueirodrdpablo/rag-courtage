@@ -58,18 +58,64 @@ def construire_prompt(question: str, passages: list[Resultat]) -> str:
     return f"Extraits :\n\n{extraits}\n\nQuestion : {question}"
 
 
+def _options() -> dict:
+    o = {"temperature": 0, "num_ctx": config.NUM_CTX}
+    if config.NUM_PREDICT:
+        o["num_predict"] = config.NUM_PREDICT
+    return o
+
+
+def _messages(question: str, passages: list[Resultat], prompt: str | None) -> list[dict]:
+    return [{"role": "system", "content": SYSTEMES[prompt or config.PROMPT]},
+            {"role": "user", "content": construire_prompt(question, passages)}]
+
+
 def repondre(question: str, passages: list[Resultat], modele: str | None = None,
              flux: bool = True, prompt: str | None = None) -> Iterator[str]:
     """Renvoie la réponse morceau par morceau (affichage au fil de l'eau)."""
     import ollama
     client = ollama.Client(host=config.OLLAMA_URL)
-    messages = [{"role": "system", "content": SYSTEMES[prompt or config.PROMPT]},
-                {"role": "user", "content": construire_prompt(question, passages)}]
-    options = {"temperature": 0, "num_ctx": config.NUM_CTX}
+    kwargs = dict(model=modele or config.MODELE_GENERATION, messages=_messages(question, passages, prompt),
+                  options=_options(), keep_alive=config.KEEP_ALIVE)
     if flux:
-        for part in client.chat(model=modele or config.MODELE_GENERATION,
-                                messages=messages, options=options, stream=True):
+        for part in client.chat(**kwargs, stream=True):
             yield part.message.content
     else:
-        yield client.chat(model=modele or config.MODELE_GENERATION,
-                          messages=messages, options=options).message.content
+        yield client.chat(**kwargs).message.content
+
+
+def repondre_mesure(question: str, passages: list[Resultat], modele: str | None = None,
+                    prompt: str | None = None) -> tuple[str, dict]:
+    """Jour 6 — même réponse, avec le détail des temps renvoyé par Ollama :
+      chargement      temps pour charger le modèle (> 0 : il n'était pas en mémoire)
+      lecture         lecture du prompt (tokens d'entrée)
+      premier_mot     délai avant le premier token affiché (ce que l'utilisateur ressent)
+      ecriture        génération de la réponse (tokens de sortie)
+    """
+    import time
+
+    import ollama
+    client = ollama.Client(host=config.OLLAMA_URL)
+    t0 = time.perf_counter()
+    premier, morceaux, fin = None, [], None
+    for part in client.chat(model=modele or config.MODELE_GENERATION,
+                            messages=_messages(question, passages, prompt),
+                            options=_options(), keep_alive=config.KEEP_ALIVE, stream=True):
+        if premier is None and part.message.content:
+            premier = time.perf_counter() - t0
+        morceaux.append(part.message.content)
+        if part.done:
+            fin = part
+    total = time.perf_counter() - t0
+    ns = 1e9
+    stats = {
+        "total": total,
+        "premier_mot": premier or total,
+        "chargement": (fin.load_duration or 0) / ns if fin else 0.0,
+        "tokens_entree": (fin.prompt_eval_count or 0) if fin else 0,
+        "lecture": (fin.prompt_eval_duration or 0) / ns if fin else 0.0,
+        "tokens_sortie": (fin.eval_count or 0) if fin else 0,
+        "ecriture": (fin.eval_duration or 0) / ns if fin else 0.0,
+    }
+    stats["tokens_par_s"] = stats["tokens_sortie"] / stats["ecriture"] if stats["ecriture"] else 0.0
+    return "".join(morceaux), stats

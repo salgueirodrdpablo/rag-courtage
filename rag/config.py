@@ -41,7 +41,7 @@ TAILLE_MIN = 80          # un morceau plus court est fusionné au précédent
 INDEXER_CONSTANTES = True
 
 # ── Modèles (Ollama) ─────────────────────────────────────────────────────
-OLLAMA_URL = "http://localhost:11434"
+OLLAMA_URL = "http://127.0.0.1:11434"
 MODELE_EMBEDDING = "bge-m3"
 MODELE_GENERATION = "qwen2.5:7b"     # moins de 16 Go de RAM : "qwen2.5:3b"
 MODELES_A_COMPARER = ["qwen2.5:7b", "mistral:7b", "llama3.2:3b"]
@@ -49,6 +49,12 @@ MODELES_A_COMPARER = ["qwen2.5:7b", "mistral:7b", "llama3.2:3b"]
 # ── Recherche et génération ──────────────────────────────────────────────
 TOP_K = 5                # extraits envoyés au modèle
 NUM_CTX = 8192           # fenêtre de contexte demandée à Ollama (défaut trop court : 2048)
+# Jour 6 — vitesse. NUM_CTX réserve de la mémoire graphique (cache KV) même
+# inutilisée : 5 extraits + consignes ≈ 2 000 tokens. Sur une carte de 8 Go,
+# un contexte trop grand peut obliger Ollama à décharger un modèle entre deux
+# questions. NUM_PREDICT plafonne la longueur de réponse (None = libre).
+NUM_PREDICT = None
+KEEP_ALIVE = "30m"       # garder les modèles en mémoire entre deux questions (défaut Ollama : 5 min)
 # "vecteurs" (sens) ou "hybride" (sens + mots exacts, fusion RRF).
 # Jour 4 : l'hybride retrouve les codes (Q17, Q18) et les tableaux, +11 points.
 RECHERCHE = "hybride"

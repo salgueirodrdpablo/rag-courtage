@@ -55,7 +55,13 @@ def main():
     p.add_argument("--vecteurs", action="store_true", help="recherche par vecteurs seuls")
     p.add_argument("--prompt", choices=["v1", "v2"])
     p.add_argument("--modele", help="modèle de génération (ex. qwen2.5:14b)")
+    p.add_argument("--num-ctx", type=int, help="fenêtre de contexte (jour 6)")
+    p.add_argument("--num-predict", type=int, help="longueur max des réponses en tokens (jour 6)")
     a = p.parse_args()
+    if a.num_ctx:
+        config.NUM_CTX = a.num_ctx
+    if a.num_predict:
+        config.NUM_PREDICT = a.num_predict
     if a.hybride:
         config.RECHERCHE = "hybride"
     if a.vecteurs:
@@ -94,6 +100,7 @@ def main():
         s = {k: v for k, v in s.items() if k.startswith("recherche") or k in ("questions", "par_categorie")}
     s["reglages"] = {"k": a.k, "modele": config.MODELE_GENERATION, "embedding": config.MODELE_EMBEDDING,
                      "recherche": config.RECHERCHE, "prompt": config.PROMPT,
+                     "num_ctx": config.NUM_CTX, "num_predict": config.NUM_PREDICT,
                      "morceaux_indexes": index.base().get_collection(index.COLLECTION).count()}
     dossier = config.DOSSIER_DATA / "eval"
     f_csv, _ = evaluation.ecrire(resultats, s, dossier, a.nom)
